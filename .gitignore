@@ -1,0 +1,6 @@
+.worktrees/
+worktrees/
+.claude/state/*-progress.json
+.claude/state/*-progress.md
+node_modules/
+Claud-itect-Skill/
