@@ -1,29 +1,25 @@
 extends Node3D
-## Rubik-cube maze orchestrator. One room is live at a time. Each room has a
-## clued exit direction; aim the doorway there and walk through to advance. Any
-## other direction restarts the run from room 0.
+## Run orchestrator. The run is a progression of cube sizes (3x3, 4x4, ...).
+## One room is live at a time: solve its cube, the front face opens, walk through
+## to advance. Falling out the open exit before the next room loads fails the run.
 
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player/player.tscn")
 const DEATH_SCENE: PackedScene = preload("res://scenes/ui/death_screen.tscn")
 const HUD_SCENE: PackedScene = preload("res://scenes/ui/hud.tscn")
+const MENU_SCENE: PackedScene = preload("res://scenes/ui/menu.tscn")
 const RoomScript = preload("res://scripts/world/room.gd")
-
-const ORDER: Array[Vector3] = [
-	Vector3(1, 0, 0),
-	Vector3(0, 0, -1),
-	Vector3(-1, 0, 0),
-]
-const SPAWN := Vector3(0, -2.8, 1.6)
+const LevelPlanScript = preload("res://scripts/world/maze_plan.gd")
 
 var _rooms_node: Node3D
-var _room: RoomScript
+var _room
 var _player: CharacterBody3D
 var _flasher: CanvasLayer
+var _plan: Array = []
 var _transitioning: bool = false
+var _running: bool = false
 
 
 func _ready() -> void:
-	GameState.reset_run(20260620)
 	_build_environment()
 
 	_rooms_node = Node3D.new()
@@ -32,59 +28,73 @@ func _ready() -> void:
 
 	_player = PLAYER_SCENE.instantiate()
 	add_child(_player)
+	_player.input_locked = true
 
 	var hud := HUD_SCENE.instantiate()
 	add_child(hud)
 	_flasher = DEATH_SCENE.instantiate()
 	add_child(_flasher)
 
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var menu := MENU_SCENE.instantiate()
+	add_child(menu)
+	menu.chosen.connect(_start_run)
+
+
+func _start_run(hard: bool) -> void:
+	GameConfig.comfort_mode = not hard
+	GameState.reset_run(int(Time.get_unix_time_from_system()))
+	_plan = LevelPlanScript.generate(GameState.current_seed, GameConfig.FIRST_SIZE, GameConfig.LAST_SIZE)
+	_running = true
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_load_room()
-	_player.teleport_to(SPAWN)
+	_player.teleport_to(_room.spawn_point())
 
 
 func _process(_delta: float) -> void:
-	if _player and not _transitioning and _player.global_position.y < -16.0:
+	if not _running:
+		return
+	if _player and not _transitioning and _player.global_position.y < -40.0:
 		_fail()
 		return
-	if _room == null or GameState.is_rotating or _transitioning:
-		return
-	if Input.is_action_just_pressed("rotate_yaw"):
-		_room.on_button("yaw")
-	elif Input.is_action_just_pressed("rotate_tumble"):
-		_room.on_button("tumble")
+	if not _transitioning and Input.is_action_just_pressed("restart") and not GameState.is_rotating:
+		_reset_room()
 
 
 func _load_room() -> void:
 	for c in _rooms_node.get_children():
 		c.queue_free()
+	var size: int = _plan[GameState.room_index]
 	_room = RoomScript.new()
 	_rooms_node.add_child(_room)
-	_room.set_clue(ORDER[GameState.room_index])
+	_room.build(size, GameState.current_seed + GameState.room_index)
+	GameState.begin_level(size)
 	_room.exit_attempted.connect(_on_exit_attempted)
-	GameState.room_loaded.emit(GameState.room_index, ORDER.size())
+	GameState.room_loaded.emit(GameState.room_index, _plan.size())
 
 
-func _on_exit_attempted(world_dir: Vector3) -> void:
-	if _transitioning:
-		return
-	if world_dir.is_equal_approx(ORDER[GameState.room_index]):
+func _reset_room() -> void:
+	_load_room()
+	_player.teleport_to(_room.spawn_point())
+
+
+func _on_exit_attempted() -> void:
+	if not _transitioning:
 		_advance()
-	else:
-		_fail()
 
 
 func _advance() -> void:
 	_transitioning = true
 	GameState.room_cleared.emit(GameState.room_index)
 	GameState.room_index += 1
-	if GameState.room_index >= ORDER.size():
-		await _flasher.cover("YOU ESCAPED THE CUBE")
+	if GameState.room_index >= _plan.size():
+		await _flasher.cover("YOU SOLVED THE CUBE")
 		GameState.run_won.emit()
 		_transitioning = false
 		return
 	await _flasher.cover("")
 	_load_room()
-	_player.teleport_to(SPAWN)
+	_player.teleport_to(_room.spawn_point())
 	await _flasher.reveal()
 	_transitioning = false
 
@@ -92,10 +102,10 @@ func _advance() -> void:
 func _fail() -> void:
 	_transitioning = true
 	GameState.run_failed.emit()
-	await _flasher.cover("WRONG ROOM -- RESTART")
+	await _flasher.cover("YOU FELL OUT -- RESTART")
 	GameState.room_index = 0
 	_load_room()
-	_player.teleport_to(SPAWN)
+	_player.teleport_to(_room.spawn_point())
 	await _flasher.reveal()
 	_transitioning = false
 

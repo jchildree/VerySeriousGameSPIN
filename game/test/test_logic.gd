@@ -1,19 +1,26 @@
 extends Node
-## Headless logic gate (autoloads required, so run as a scene):
+## Headless logic gate (run as a scene):
 ##   Godot --headless --path game res://test/test_scene.tscn
-## Verifies Rubik-cube doorway aiming: rotations stay axis-aligned, a full
-## yaw cycle returns the doorway home, and the orchestrator's exit comparison.
+## Verifies the Rubik model: solved-state detection, that a turn unsolves, and
+## that any move sequence undone in reverse returns to solved (3x3 and 4x4).
 
+const RubikScript = preload("res://scripts/world/rubik_cube.gd")
 const RoomScript = preload("res://scripts/world/room.gd")
+
+const X := Vector3(1, 0, 0)
+const Y := Vector3(0, 1, 0)
+const Z := Vector3(0, 0, 1)
 
 var _failures: int = 0
 
 
 func _ready() -> void:
-	_test_doorway_starts_pz()
-	_test_yaw_cycle_returns_home()
-	_test_rotations_stay_axis_aligned()
-	_test_tumble_reaches_vertical()
+	_test_fresh_is_solved()
+	_test_single_turn_unsolves()
+	_test_turn_then_inverse()
+	_test_sequence_then_reverse()
+	_test_even_cube_inner_slice()
+	_test_room_builds_and_opens()
 	if _failures == 0:
 		print("ALL LOGIC TESTS PASSED")
 	else:
@@ -29,38 +36,62 @@ func _check(label: String, cond: bool) -> void:
 		print("  FAIL ", label)
 
 
-func _make_room() -> RoomScript:
-	var r: RoomScript = RoomScript.new()
+func _make(size: int):
+	var c = RubikScript.new()
+	add_child(c)
+	c.build(size)
+	return c
+
+
+func _test_fresh_is_solved() -> void:
+	var c = _make(3)
+	_check("fresh 3x3 is solved", c.is_solved())
+	c.free()
+
+
+func _test_single_turn_unsolves() -> void:
+	var c = _make(3)
+	c._apply(X, 1.0, 1.0)
+	_check("one face turn unsolves 3x3", not c.is_solved())
+	c.free()
+
+
+func _test_turn_then_inverse() -> void:
+	var c = _make(3)
+	c._apply(X, 1.0, 1.0)
+	c._apply(X, 1.0, -1.0)
+	_check("turn + inverse returns to solved", c.is_solved())
+	c.free()
+
+
+func _test_sequence_then_reverse() -> void:
+	var c = _make(3)
+	var moves := [[X, 1.0, 1.0], [Y, 1.0, 1.0], [Z, 0.0, 1.0], [Y, -1.0, -1.0]]
+	for m in moves:
+		c._apply(m[0], m[1], m[2])
+	_check("scramble unsolves 3x3", not c.is_solved())
+	for i in range(moves.size() - 1, -1, -1):
+		var m: Array = moves[i]
+		c._apply(m[0], m[1], -m[2])
+	_check("reverse-inverse returns to solved", c.is_solved())
+	c.free()
+
+
+func _test_even_cube_inner_slice() -> void:
+	var c = _make(4)
+	_check("fresh 4x4 is solved", c.is_solved())
+	c._apply(X, 0.5, 1.0)
+	_check("inner-slice turn unsolves 4x4", not c.is_solved())
+	c._apply(X, 0.5, -1.0)
+	_check("4x4 inner-slice inverse returns to solved", c.is_solved())
+	c.free()
+
+
+func _test_room_builds_and_opens() -> void:
+	var r = RoomScript.new()
 	add_child(r)
-	return r
-
-
-func _test_doorway_starts_pz() -> void:
-	var r := _make_room()
-	_check("doorway starts facing +Z", r.doorway_world_dir().is_equal_approx(Vector3(0, 0, 1)))
-	r.free()
-
-
-func _test_yaw_cycle_returns_home() -> void:
-	var r := _make_room()
-	for i in range(4):
-		r.rotate_instant(Vector3.UP)
-	_check("4 yaws return doorway to +Z", r.doorway_world_dir().is_equal_approx(Vector3(0, 0, 1)))
-	r.free()
-
-
-func _test_rotations_stay_axis_aligned() -> void:
-	var r := _make_room()
-	r.rotate_instant(Vector3.UP)
-	var d1 := r.doorway_world_dir()
-	_check("one yaw -> doorway horizontal + axis-aligned", absf(d1.y) < 0.01 and is_equal_approx(d1.length(), 1.0))
-	_check("one yaw -> doorway left +Z", not d1.is_equal_approx(Vector3(0, 0, 1)))
-	r.free()
-
-
-func _test_tumble_reaches_vertical() -> void:
-	var r := _make_room()
-	r.rotate_instant(Vector3.RIGHT)
-	var d := r.doorway_world_dir()
-	_check("one tumble -> doorway points vertically (up/down)", absf(d.y) > 0.99)
+	r.build(3, 0)
+	_check("room builds a spawn above the floor", r.spawn_point().y > -10.0 and r.spawn_point().y < 10.0)
+	r._open_exit()
+	_check("room exit opens without error", r._exit_open)
 	r.free()

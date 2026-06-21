@@ -32,8 +32,11 @@ func _input(event: InputEvent) -> void:
 		camera_holder.rotation = Vector3(_pitch, 0.0, 0.0)
 	elif event.is_action_pressed("pause"):
 		_capture_mouse(not _mouse_captured)
-	elif event.is_action_pressed("interact") and not input_locked:
-		_try_interact()
+	elif not input_locked and not GameState.is_rotating:
+		for action in ["turn_left", "turn_right", "turn_up", "turn_down"]:
+			if event.is_action_pressed(action):
+				_try_turn(action)
+				break
 
 
 func _physics_process(delta: float) -> void:
@@ -64,18 +67,12 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 
 
-func _try_interact() -> void:
-	var space := get_world_3d().direct_space_state
-	var from: Vector3 = camera.global_position
-	var to: Vector3 = from - camera.global_transform.basis.z * 3.5
-	var q := PhysicsRayQueryParameters3D.create(from, to)
-	q.exclude = [get_rid()]
-	var hit := space.intersect_ray(q)
-	if hit.has("collider"):
-		var c: Object = hit["collider"]
-		if c is Node and (c as Node).is_in_group("button") and (c as Node).has_meta("room"):
-			var room: Node = (c as Node).get_meta("room")
-			room.on_button((c as Node).get_meta("action"))
+func _try_turn(action: String) -> void:
+	var room = get_tree().get_first_node_in_group("room")
+	if room == null:
+		return
+	var cb: Basis = camera.global_transform.basis
+	room.try_turn(camera.global_position, -cb.z, cb.x, cb.y, action)
 
 
 func teleport_to(pos: Vector3) -> void:

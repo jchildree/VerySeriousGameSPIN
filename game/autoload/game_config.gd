@@ -16,7 +16,12 @@ const ROOM_SIZE: float = 8.0
 
 const CHECKPOINT_PATH: String = "user://checkpoint.cfg"
 
+const FIRST_SIZE: int = 3
+const LAST_SIZE: int = 6
+const SCRAMBLE_MOVES_PER_N: int = 8
+
 var comfort_mode: bool = false
+var clue_hidden: bool = false
 
 
 func _ready() -> void:
@@ -29,9 +34,10 @@ func _setup_input() -> void:
 	_bind("move_left", [KEY_A])
 	_bind("move_right", [KEY_D])
 	_bind("jump", [KEY_SPACE])
-	_bind("interact", [KEY_E])
-	_bind("rotate_yaw", [KEY_Q])
-	_bind("rotate_tumble", [KEY_F])
+	_bind("turn_left", [KEY_LEFT])
+	_bind("turn_right", [KEY_RIGHT])
+	_bind("turn_up", [KEY_UP])
+	_bind("turn_down", [KEY_DOWN])
 	_bind("pause", [KEY_ESCAPE])
 	_bind("restart", [KEY_R])
 

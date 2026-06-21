@@ -1,0 +1,40 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/menu.gd" id="1_menu"]
+
+[node name="Menu" type="CanvasLayer"]
+script = ExtResource("1_menu")
+
+[node name="Bg" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.03, 0.03, 0.05, 1)
+
+[node name="Center" type="CenterContainer" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Box" type="VBoxContainer" parent="Center"]
+theme_override_constants/separation = 18
+
+[node name="Title" type="Label" parent="Center/Box"]
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 48
+text = "SPIN TO WIN"
+
+[node name="Sub" type="Label" parent="Center/Box"]
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 18
+text = "rotate the cube, aim the doorway, escape"
+
+[node name="Easy" type="Button" parent="Center/Box"]
+custom_minimum_size = Vector2(260, 56)
+theme_override_font_sizes/font_size = 24
+text = "EASY  (clues shown)"
+
+[node name="Hard" type="Button" parent="Center/Box"]
+custom_minimum_size = Vector2(260, 56)
+theme_override_font_sizes/font_size = 24
+text = "HARD  (blind)"
