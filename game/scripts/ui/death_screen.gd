@@ -1,40 +1,26 @@
 extends CanvasLayer
-## Fade to black on death, show retry, emit a respawn request. The maze owner
-## handles the actual reposition (it knows the checkpoint).
-
-signal respawn_requested()
+## Fade-to-black transition used for room swaps, restarts, and the win screen.
+## cover() and reveal() are awaitable so the orchestrator can sequence them.
 
 @onready var _fade: ColorRect = $Fade
 @onready var _label: Label = $Center/Label
 
-var _dead: bool = false
-
 
 func _ready() -> void:
-	GameState.player_died.connect(_on_died)
 	_fade.modulate.a = 0.0
 	_label.visible = false
 
 
-func _on_died(cause: String) -> void:
-	if _dead:
-		return
-	_dead = true
-	AudioDirector.play_death()
-	_label.text = "YOU DIED\n( %s )\npress R" % cause
+func cover(text: String) -> void:
+	_label.text = text
+	_label.visible = text != ""
 	var tw := create_tween()
-	tw.tween_property(_fade, "modulate:a", 1.0, 0.6)
-	tw.tween_callback(func(): _label.visible = true)
+	tw.tween_property(_fade, "modulate:a", 1.0, 0.4)
+	await tw.finished
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if _dead and event.is_action_pressed("restart"):
-		_respawn()
-
-
-func _respawn() -> void:
-	_dead = false
-	_label.visible = false
-	respawn_requested.emit()
+func reveal() -> void:
 	var tw := create_tween()
 	tw.tween_property(_fade, "modulate:a", 0.0, 0.4)
+	await tw.finished
+	_label.visible = false

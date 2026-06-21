@@ -4,10 +4,9 @@ extends CanvasLayer
 
 
 func _ready() -> void:
-	GameState.spin_started.connect(func(): _flash("SOLVED -- HOLD ON"))
-	GameState.safe_exit_marked.connect(func(_c, _f): _flash("SAFE DOOR: under your feet"))
-	GameState.player_respawned.connect(func(_c): _flash(""))
+	GameState.room_loaded.connect(_on_loaded)
+	GameState.run_won.connect(func(): _status.text = "ESCAPED")
 
 
-func _flash(text: String) -> void:
-	_status.text = text
+func _on_loaded(index: int, total: int) -> void:
+	_status.text = "ROOM %d / %d   --   aim the doorway at the green ring   [Q] yaw  [F] tumble" % [index + 1, total]

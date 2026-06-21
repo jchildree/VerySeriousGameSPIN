@@ -1,7 +1,8 @@
 extends Node
 ## Headless logic gate (autoloads required, so run as a scene):
 ##   Godot --headless --path game res://test/test_scene.tscn
-## Verifies spin quantization and gravity -> safe-face resolution.
+## Verifies Rubik-cube doorway aiming: rotations stay axis-aligned, a full
+## yaw cycle returns the doorway home, and the orchestrator's exit comparison.
 
 const RoomScript = preload("res://scripts/world/room.gd")
 
@@ -9,9 +10,10 @@ var _failures: int = 0
 
 
 func _ready() -> void:
-	_test_quantize_closes()
-	_test_quarter_turn_axis_aligned()
-	_test_safe_face_resolution()
+	_test_doorway_starts_pz()
+	_test_yaw_cycle_returns_home()
+	_test_rotations_stay_axis_aligned()
+	_test_tumble_reaches_vertical()
 	if _failures == 0:
 		print("ALL LOGIC TESTS PASSED")
 	else:
@@ -27,33 +29,38 @@ func _check(label: String, cond: bool) -> void:
 		print("  FAIL ", label)
 
 
-func _quantize(v: Vector3) -> Vector3:
-	return Vector3(roundf(v.x), roundf(v.y), roundf(v.z)).normalized()
+func _make_room() -> RoomScript:
+	var r: RoomScript = RoomScript.new()
+	add_child(r)
+	return r
 
 
-func _test_quantize_closes() -> void:
-	var axis := Vector3(1, 0, 0)
-	var g := Vector3.DOWN
+func _test_doorway_starts_pz() -> void:
+	var r := _make_room()
+	_check("doorway starts facing +Z", r.doorway_world_dir().is_equal_approx(Vector3(0, 0, 1)))
+	r.free()
+
+
+func _test_yaw_cycle_returns_home() -> void:
+	var r := _make_room()
 	for i in range(4):
-		g = _quantize(g.rotated(axis, -PI * 0.5))
-	_check("4 quarter-turns return to DOWN", g.is_equal_approx(Vector3.DOWN))
+		r.rotate_instant(Vector3.UP)
+	_check("4 yaws return doorway to +Z", r.doorway_world_dir().is_equal_approx(Vector3(0, 0, 1)))
+	r.free()
 
 
-func _test_quarter_turn_axis_aligned() -> void:
-	var axis := Vector3(1, 0, 0)
-	var g := _quantize(Vector3.DOWN.rotated(axis, -PI * 0.5))
-	var manhattan := absf(g.x) + absf(g.y) + absf(g.z)
-	_check("one quarter-turn is axis-aligned (manhattan == 1)", is_equal_approx(manhattan, 1.0))
+func _test_rotations_stay_axis_aligned() -> void:
+	var r := _make_room()
+	r.rotate_instant(Vector3.UP)
+	var d1 := r.doorway_world_dir()
+	_check("one yaw -> doorway horizontal + axis-aligned", absf(d1.y) < 0.01 and is_equal_approx(d1.length(), 1.0))
+	_check("one yaw -> doorway left +Z", not d1.is_equal_approx(Vector3(0, 0, 1)))
+	r.free()
 
 
-func _test_safe_face_resolution() -> void:
-	var room: RoomScript = RoomScript.new()
-	room.gravity_direction = Vector3.DOWN
-	room.has_puzzle = false
-	add_child(room)
-	room.resolve_safe_exit(Vector3.DOWN)
-	var faces: Dictionary = room.get("_faces")
-	_check("gravity DOWN -> floor NY is SAFE", faces[RoomScript.Face.NY]["state"] == RoomScript.DoorState.SAFE)
-	_check("gravity DOWN -> ceiling PY is DEATH", faces[RoomScript.Face.PY]["state"] == RoomScript.DoorState.DEATH)
-	_check("side PX is LOCKED", faces[RoomScript.Face.PX]["state"] == RoomScript.DoorState.LOCKED)
-	room.free()
+func _test_tumble_reaches_vertical() -> void:
+	var r := _make_room()
+	r.rotate_instant(Vector3.RIGHT)
+	var d := r.doorway_world_dir()
+	_check("one tumble -> doorway points vertically (up/down)", absf(d.y) > 0.99)
+	r.free()

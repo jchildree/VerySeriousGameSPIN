@@ -30,10 +30,10 @@ func _setup_input() -> void:
 	_bind("move_right", [KEY_D])
 	_bind("jump", [KEY_SPACE])
 	_bind("interact", [KEY_E])
+	_bind("rotate_yaw", [KEY_Q])
+	_bind("rotate_tumble", [KEY_F])
 	_bind("pause", [KEY_ESCAPE])
 	_bind("restart", [KEY_R])
-	_bind("debug_spin", [KEY_F1])
-	_bind("debug_reshuffle", [KEY_F2])
 
 
 func _bind(action: String, physical_keys: Array) -> void:

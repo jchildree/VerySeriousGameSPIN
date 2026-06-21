@@ -54,6 +54,29 @@ The Day-2 feel gate: mouselook with no roll drift, the spin reading as discrete 
 falling through the safe door into the next room with clean gravity handoff, wrong door -> death ->
 respawn. Headless has no display/mouse. Run: open `game/` in Godot, F5; F1 force-spins for quick feel testing.
 
+## Redesign -- Rubik-cube rotation puzzle (DONE, authored + headless-verified)
+
+User redirected: dropped auto-spin-on-solve and whole-wall doors. New mechanic:
+- Room = Rubik's cube, 6 colored faces, ONE real doorway (full-height walkable slot).
+- Player upright, gravity fixed world-down; the CUBE rotates around them.
+- Two buttons: cyan = yaw (world Y), magenta = tumble (world X). Press via camera-raycast `E`,
+  or `Q`/`F` keys. Player frozen + cube collision off during the 0.35s rotation.
+- Aim the green doorway at the green clue ring, walk through. Correct world direction = next room.
+  Any other direction, or falling out a floor-facing doorway = restart to room 0. 3 rooms then "ESCAPED".
+
+Files: room.gd rewritten (cube/doorway/buttons/clue; rotation tracked via `_cube_basis`),
+player.gd (fixed-up FPS + raycast interact + freeze), main.gd (order + fall-out catch),
+death_screen.gd now a cover/reveal flasher, hud.gd, game_state run signals, game_config Q/F inputs.
+Deleted spin_controller.gd.
+
+Verified: smoke exit 0; logic 5/5 (doorway starts +Z, 4 yaws return home, yaw -> axis-aligned
+horizontal + left +Z, tumble -> vertical). Two bugs caught + fixed in build: sync_to_physics made
+the body transform stale (now track `_cube_basis`, sync_to_physics off); doorway was unreachable
+from the floor (now full-height slot). NOT verified: windowed feel (room-spin readability, button
+raycast, aim+walk-through advance, wrong-dir restart). Open `game/` in Godot, F5.
+
+The old gravity-spin Day-2 (commit 2e6cbc1) is SUPERSEDED by this; uncommitted on the working tree.
+
 ## Notes (continued)
 
 - `Godot_v4.6.3-stable_win64*.exe` (~110MB) at repo root is NOT gitignored. Recommend ignoring
