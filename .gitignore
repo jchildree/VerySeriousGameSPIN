@@ -4,3 +4,16 @@ worktrees/
 .claude/state/*-progress.md
 node_modules/
 Claud-itect-Skill/
+
+# Godot engine binaries (kept out of repo to avoid bloat)
+Godot_v*.exe
+Godot_v*.app/
+Godot_v*.x86_64
+
+# Godot project artifacts
+game/.godot/
+game/android/
+game/*.translation
+*.import
+game/export/
+game/export_presets.cfg
