@@ -7,6 +7,8 @@ class_name RubikCube
 ## axis matches the picked slice. Solve detection and rendering both derive from
 ## the same (coord, orient), so they can never disagree.
 
+const CellGrid = preload("res://scripts/world/cell_grid.gd")
+
 signal moved()
 
 const CELL: float = 2.8
@@ -191,52 +193,110 @@ func _is_surface(coord: Vector3) -> bool:
 		or is_equal_approx(absf(coord.z), lm)
 
 
+func door_dirs(coord: Vector3) -> Array:
+	var out: Array = []
+	for face in FACE_DIRS:
+		if not CellGrid.is_boundary_coord(coord, Vector3(face), lm):
+			out.append(face)
+	return out
+
+
 func _make_cubie(coord: Vector3) -> Dictionary:
 	var node := Node3D.new()
 	node.transform = Transform3D(Basis(), coord * CELL)
 	add_child(node)
 
-	var body := MeshInstance3D.new()
-	var bmesh := BoxMesh.new()
-	bmesh.size = Vector3.ONE * CELL * BODY_SHRINK
-	var bmat := StandardMaterial3D.new()
-	bmat.albedo_color = Color(0.05, 0.05, 0.06)
-	bmesh.material = bmat
-	body.mesh = bmesh
+	var body := StaticBody3D.new()
 	node.add_child(body)
 
 	var stickers: Dictionary = {}
 	for face in FACE_DIRS:
-		if not is_equal_approx(coord.dot(Vector3(face)), lm):
-			continue
-		var col: Color = WALL_COLORS[face]
-		stickers[face] = col
-		node.add_child(_make_sticker(face, col))
+		if CellGrid.is_boundary_coord(coord, Vector3(face), lm):
+			var col: Color = WALL_COLORS[face]
+			stickers[face] = col
+			_add_solid_panel(body, face, col)
+		else:
+			_add_doorway_panel(body, face)
 
 	return {"node": node, "coord": coord, "orient": Basis(), "stickers": stickers}
 
 
-## Sticker for wall direction face: a thin colored tile on the cubie's inward
-## (-face) side so the player at the center sees it.
-func _make_sticker(face: Vector3i, col: Color) -> MeshInstance3D:
+func _panel_axes(face: Vector3i) -> Array:
+	if face.x != 0:
+		return [Vector3(0, 1, 0), Vector3(0, 0, 1)]
+	if face.y != 0:
+		return [Vector3(1, 0, 0), Vector3(0, 0, 1)]
+	return [Vector3(1, 0, 0), Vector3(0, 1, 0)]
+
+
+func _add_solid_panel(body: StaticBody3D, face: Vector3i, col: Color) -> void:
 	var fv := Vector3(face)
+	var axes := _panel_axes(face)
+	var e1: Vector3 = axes[0]
+	var e2: Vector3 = axes[1]
+	var size := fv.abs() * GameConfig.PANEL_THICK + e1 * CELL + e2 * CELL
+	var pos := fv * (CELL * 0.5)
+
 	var mesh := BoxMesh.new()
-	var s: float = CELL * STICKER_SCALE
-	mesh.size = Vector3(
-		STICKER_THICK if face.x != 0 else s,
-		STICKER_THICK if face.y != 0 else s,
-		STICKER_THICK if face.z != 0 else s)
+	mesh.size = size
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = col
 	mat.emission_enabled = true
 	mat.emission = col
-	mat.emission_energy_multiplier = 0.25
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.emission_energy_multiplier = 0.2
 	mesh.material = mat
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
-	mi.position = -fv * (CELL * 0.5)
-	return mi
+	mi.position = pos
+	body.add_child(mi)
+
+	var cshape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	cshape.shape = box
+	cshape.position = pos
+	body.add_child(cshape)
+
+
+func _add_doorway_panel(body: StaticBody3D, face: Vector3i) -> void:
+	var fv := Vector3(face)
+	var axes := _panel_axes(face)
+	var e1: Vector3 = axes[0]
+	var e2: Vector3 = axes[1]
+	var hole1: float = GameConfig.DOOR_WIDTH * 0.5
+	var hole2: float = (GameConfig.DOOR_WIDTH if face.y != 0 else GameConfig.DOOR_HEIGHT) * 0.5
+	var face_pos := fv * (CELL * 0.5)
+	var border1: float = (CELL * 0.5) - hole1
+	var border2: float = (CELL * 0.5) - hole2
+	if border1 <= 0.01 or border2 <= 0.01:
+		return
+
+	_add_border(body, face_pos, e1 * (hole1 + border1 * 0.5), fv, e1, border1, e2, CELL)
+	_add_border(body, face_pos, e1 * -(hole1 + border1 * 0.5), fv, e1, border1, e2, CELL)
+	_add_border(body, face_pos, e2 * (hole2 + border2 * 0.5), fv, e1, GameConfig.DOOR_WIDTH, e2, border2)
+	_add_border(body, face_pos, e2 * -(hole2 + border2 * 0.5), fv, e1, GameConfig.DOOR_WIDTH, e2, border2)
+
+
+func _add_border(body: StaticBody3D, face_pos: Vector3, offset: Vector3, fv: Vector3, e1: Vector3, len1: float, e2: Vector3, len2: float) -> void:
+	var size := fv.abs() * GameConfig.PANEL_THICK + e1 * len1 + e2 * len2
+	var pos := face_pos + offset
+
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.10, 0.10, 0.12)
+	mesh.material = mat
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.position = pos
+	body.add_child(mi)
+
+	var cshape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	cshape.shape = box
+	cshape.position = pos
+	body.add_child(cshape)
 
 
 func _snap_coord(v: Vector3) -> Vector3:

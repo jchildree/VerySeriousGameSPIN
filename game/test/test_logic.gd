@@ -25,6 +25,7 @@ func _ready() -> void:
 	_test_cell_grid_roundtrip()
 	_test_cell_grid_bounds_and_boundary()
 	_test_cell_grid_slice_membership()
+	_test_room_panel_counts()
 	if _failures == 0:
 		print("ALL LOGIC TESTS PASSED")
 	else:
@@ -123,3 +124,14 @@ func _test_cell_grid_slice_membership() -> void:
 	var lm := 1.0
 	_check("coord on slice x=1 is in slice", CellGrid.in_slice(Vector3(1, 0, -1), Vector3(1, 0, 0), 1.0))
 	_check("coord off slice x=1 is not in slice", not CellGrid.in_slice(Vector3(0, 0, -1), Vector3(1, 0, 0), 1.0))
+
+
+func _test_room_panel_counts() -> void:
+	var c = _make(3)
+	var corner := c.door_dirs(Vector3(1, 1, 1))
+	_check("corner cubie has 3 doorways", corner.size() == 3)
+	var face_center := c.door_dirs(Vector3(0, 0, 1))
+	_check("face-center cubie has 5 doorways", face_center.size() == 5)
+	var core := c.door_dirs(Vector3(0, 0, 0))
+	_check("core cubie has 6 doorways", core.size() == 6)
+	c.free()
