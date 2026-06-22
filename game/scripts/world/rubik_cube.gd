@@ -55,10 +55,6 @@ func outer_half() -> float:
 	return (lm + 0.5) * CELL
 
 
-func is_busy() -> bool:
-	return false
-
-
 func is_solved() -> bool:
 	for face in FACE_DIRS:
 		var ref = null
