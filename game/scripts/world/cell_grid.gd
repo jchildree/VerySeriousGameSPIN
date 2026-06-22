@@ -36,3 +36,11 @@ static func is_boundary_coord(coord: Vector3, dir: Vector3, lm: float) -> bool:
 
 static func in_slice(coord: Vector3, axis: Vector3, slice_value: float) -> bool:
 	return is_equal_approx(coord.dot(axis), slice_value)
+
+
+static func can_ascend(idx: Vector3i, n: int) -> bool:
+	return idx.y < n - 1
+
+
+static func can_descend(idx: Vector3i) -> bool:
+	return idx.y > 0

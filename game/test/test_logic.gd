@@ -30,6 +30,7 @@ func _ready() -> void:
 	_test_outer_half_and_spawn()
 	_test_world_to_coord()
 	_test_rider_cell_after_turn()
+	_test_vertical_gates()
 	if _failures == 0:
 		print("ALL LOGIC TESTS PASSED")
 	else:
@@ -194,3 +195,11 @@ func _test_rider_cell_after_turn() -> void:
 	c._apply(axis, 1.0, -1.0)
 	_check("rotated_coord predicts the carried cubie's new cell", before.coord.is_equal_approx(expected))
 	c.free()
+
+
+func _test_vertical_gates() -> void:
+	var n := 3
+	_check("can ascend from bottom row", CellGrid.can_ascend(Vector3i(1, 0, 1), n))
+	_check("cannot ascend from top row", not CellGrid.can_ascend(Vector3i(1, 2, 1), n))
+	_check("can descend from top row", CellGrid.can_descend(Vector3i(1, 2, 1)))
+	_check("cannot descend from bottom row", not CellGrid.can_descend(Vector3i(1, 0, 1)))
