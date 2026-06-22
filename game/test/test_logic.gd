@@ -142,6 +142,7 @@ func _test_outer_half_and_spawn() -> void:
 	r.build(3, 0)
 	var sp: Vector3 = r.spawn_point()
 	_check("spawn is near cube center", absf(sp.x) < 1.0 and absf(sp.z) < 1.0)
+	_check("room exposes a grid", r.has_grid())
 	r.free()
 
 

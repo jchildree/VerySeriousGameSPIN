@@ -82,6 +82,16 @@ func sticker_count() -> int:
 	return _skin.get_child_count()
 
 
+func hide_boundary_skin(world_face: Vector3i) -> void:
+	if _skin == null:
+		return
+	var fv := Vector3(world_face)
+	var threshold: float = lm * CELL - 0.01
+	for tile in _skin.get_children():
+		if (tile as Node3D).position.dot(fv) > threshold:
+			(tile as Node3D).visible = false
+
+
 func world_to_coord(world_pos: Vector3) -> Vector3:
 	var local: Vector3 = to_local(world_pos)
 	return _snap_coord(local / CELL)
