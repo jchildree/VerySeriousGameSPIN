@@ -7,6 +7,7 @@ extends Node
 const RubikScript = preload("res://scripts/world/rubik_cube.gd")
 const RoomScript = preload("res://scripts/world/room.gd")
 const CellGrid = preload("res://scripts/world/cell_grid.gd")
+const RoomGrid = preload("res://scripts/world/room_grid.gd")
 
 const X := Vector3(1, 0, 0)
 const Y := Vector3(0, 1, 0)
@@ -29,6 +30,9 @@ func _ready() -> void:
 	_test_world_to_coord()
 	_test_vertical_gates()
 	_test_skin_sticker_count()
+	_test_grid_passable()
+	_test_grid_fully_reachable()
+	_test_grid_builds()
 	if _failures == 0:
 		print("ALL LOGIC TESTS PASSED")
 	else:
@@ -161,3 +165,40 @@ func _test_vertical_gates() -> void:
 	_check("cannot ascend from top row", not CellGrid.can_ascend(Vector3i(1, 2, 1), n))
 	_check("can descend from top row", CellGrid.can_descend(Vector3i(1, 2, 1)))
 	_check("cannot descend from bottom row", not CellGrid.can_descend(Vector3i(1, 0, 1)))
+
+
+func _test_grid_passable() -> void:
+	var n := 3
+	_check("interior horizontal neighbor passable", RoomGrid.passable(Vector3i(1, 1, 1), Vector3i(2, 1, 1), n))
+	_check("interior vertical neighbor passable", RoomGrid.passable(Vector3i(1, 0, 1), Vector3i(1, 1, 1), n))
+	_check("outside-cube neighbor not passable", not RoomGrid.passable(Vector3i(2, 1, 1), Vector3i(3, 1, 1), n))
+	_check("non-adjacent not passable", not RoomGrid.passable(Vector3i(0, 0, 0), Vector3i(2, 0, 0), n))
+
+
+func _test_grid_fully_reachable() -> void:
+	for n in [3, 4]:
+		_check("grid %d reaches all cells" % n, _grid_reachable_count(n) == n * n * n)
+
+
+func _grid_reachable_count(n: int) -> int:
+	var start := Vector3i(n / 2, n / 2, n / 2)
+	var seen := {}
+	var stack := [start]
+	seen[start] = true
+	while not stack.is_empty():
+		var cur: Vector3i = stack.pop_back()
+		for face in CellGrid.FACE_DIRS:
+			var nb: Vector3i = cur + face
+			if seen.has(nb) or not RoomGrid.passable(cur, nb, n):
+				continue
+			seen[nb] = true
+			stack.append(nb)
+	return seen.size()
+
+
+func _test_grid_builds() -> void:
+	var g = RoomGrid.new()
+	add_child(g)
+	g.build(3)
+	_check("grid build produces collision children", g.get_child_count() > 0)
+	g.free()
