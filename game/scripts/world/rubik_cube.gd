@@ -54,6 +54,10 @@ func interior_half() -> float:
 	return (lm - 0.5) * CELL
 
 
+func outer_half() -> float:
+	return (lm + 0.5) * CELL
+
+
 func is_busy() -> bool:
 	return _rotating
 

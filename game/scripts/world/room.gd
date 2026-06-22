@@ -33,11 +33,11 @@ func build(n: int, scramble_seed: int) -> void:
 		_cube.scramble(moves, scramble_seed + 1)
 	_cube.moved.connect(_on_cube_moved)
 
-	_build_shell(_cube.interior_half())
+	_build_shell(_cube.outer_half())
 
 
 func spawn_point() -> Vector3:
-	return Vector3(0, -_cube.interior_half() + 1.0, 0)
+	return Vector3(0, -_cube.CELL * 0.5 + 1.0, 0)
 
 
 func try_turn(cam_pos: Vector3, cam_fwd: Vector3, cam_right: Vector3, cam_up: Vector3, action: String) -> void:
@@ -86,11 +86,11 @@ func _open_exit() -> void:
 	if _exit_open:
 		return
 	_exit_open = true
-	var h: float = _cube.interior_half()
+	var h: float = _cube.outer_half()
 
 	if _front_shape:
 		_front_shape.disabled = true
-	_hide_front_cubies(h)
+	_open_front_cubies()
 
 	var frame := MeshInstance3D.new()
 	var fmesh := TorusMesh.new()
@@ -108,7 +108,7 @@ func _open_exit() -> void:
 	add_child(frame)
 
 	var area := Area3D.new()
-	area.position = EXIT_DIR * (h + 0.3)
+	area.position = EXIT_DIR * (h + 0.6)
 	var cshape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = Vector3(2.0, 2.0, 1.2)
@@ -123,10 +123,20 @@ func _on_exit_entered(body: Node3D) -> void:
 		exit_attempted.emit()
 
 
-func _hide_front_cubies(h: float) -> void:
+func _open_front_cubies() -> void:
+	var edge: float = _cube.lm * _cube.CELL - 0.01
 	for c in _cube.get_children():
-		if c is Node3D and (c as Node3D).position.z > h:
+		if c is Node3D and (c as Node3D).position.z > edge:
 			(c as Node3D).visible = false
+			_disable_collision(c)
+
+
+func _disable_collision(node: Node) -> void:
+	if node is CollisionObject3D:
+		(node as CollisionObject3D).collision_layer = 0
+		(node as CollisionObject3D).collision_mask = 0
+	for ch in node.get_children():
+		_disable_collision(ch)
 
 
 func _build_shell(h: float) -> void:

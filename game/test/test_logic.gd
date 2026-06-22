@@ -27,6 +27,7 @@ func _ready() -> void:
 	_test_cell_grid_slice_membership()
 	_test_room_panel_counts()
 	_test_solved_fully_reachable()
+	_test_outer_half_and_spawn()
 	if _failures == 0:
 		print("ALL LOGIC TESTS PASSED")
 	else:
@@ -161,3 +162,15 @@ func _reachable_count(c) -> int:
 				seen[nb] = true
 				stack.append(nb)
 	return seen.size()
+
+
+func _test_outer_half_and_spawn() -> void:
+	var c = _make(3)
+	_check("outer_half is full-cube extent", is_equal_approx(c.outer_half(), 1.5 * c.CELL))
+	c.free()
+	var r = RoomScript.new()
+	add_child(r)
+	r.build(3, 0)
+	var sp: Vector3 = r.spawn_point()
+	_check("spawn is near cube center", absf(sp.x) < 1.0 and absf(sp.z) < 1.0)
+	r.free()
