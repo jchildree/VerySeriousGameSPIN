@@ -26,6 +26,7 @@ func _ready() -> void:
 	_test_cell_grid_bounds_and_boundary()
 	_test_cell_grid_slice_membership()
 	_test_room_panel_counts()
+	_test_solved_fully_reachable()
 	if _failures == 0:
 		print("ALL LOGIC TESTS PASSED")
 	else:
@@ -135,3 +136,28 @@ func _test_room_panel_counts() -> void:
 	var core := c.door_dirs(Vector3(0, 0, 0))
 	_check("core cubie has 6 doorways", core.size() == 6)
 	c.free()
+
+
+func _test_solved_fully_reachable() -> void:
+	for size in [3, 4]:
+		var c = _make(size)
+		_check("solved %dx%d reaches all cells" % [size, size], _reachable_count(c) == size * size * size)
+		c.free()
+
+
+func _reachable_count(c) -> int:
+	var n: int = c.n
+	var start := Vector3i(n / 2, n / 2, n / 2)
+	var seen := {}
+	var stack := [start]
+	seen[start] = true
+	while not stack.is_empty():
+		var cur: Vector3i = stack.pop_back()
+		for face in CellGrid.FACE_DIRS:
+			var nb: Vector3i = CellGrid.neighbor(cur, face, n)
+			if nb == CellGrid.NONE or seen.has(nb):
+				continue
+			if c.passage_open(cur, nb):
+				seen[nb] = true
+				stack.append(nb)
+	return seen.size()

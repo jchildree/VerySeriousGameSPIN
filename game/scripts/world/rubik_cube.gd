@@ -47,8 +47,6 @@ func build(size: int) -> void:
 		for j in n:
 			for k in n:
 				var coord := Vector3(i, j, k) - Vector3(lm, lm, lm)
-				if not _is_surface(coord):
-					continue
 				_cubies.append(_make_cubie(coord))
 
 
@@ -199,6 +197,27 @@ func door_dirs(coord: Vector3) -> Array:
 		if not CellGrid.is_boundary_coord(coord, Vector3(face), lm):
 			out.append(face)
 	return out
+
+
+func cubie_at_cell(idx: Vector3i):
+	for cubie in _cubies:
+		if CellGrid.coord_to_cell(cubie.coord, lm) == idx:
+			return cubie
+	return null
+
+
+func has_door_world(cubie, world_dir: Vector3i) -> bool:
+	if cubie == null:
+		return false
+	var local: Vector3i = _axis_key(cubie.orient.inverse() * Vector3(world_dir))
+	return not cubie.stickers.has(local)
+
+
+func passage_open(a_idx: Vector3i, b_idx: Vector3i) -> bool:
+	var dir := Vector3i(b_idx - a_idx)
+	var a = cubie_at_cell(a_idx)
+	var b = cubie_at_cell(b_idx)
+	return has_door_world(a, dir) and has_door_world(b, -dir)
 
 
 func _make_cubie(coord: Vector3) -> Dictionary:
