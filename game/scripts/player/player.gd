@@ -61,8 +61,8 @@ func _physics_process(delta: float) -> void:
 	v_planar = v_planar.move_toward(target, rate * delta)
 	velocity = Vector3(v_planar.x, v_y, v_planar.z)
 
-	if Input.is_action_just_pressed("jump") and is_on_floor() and not input_locked:
-		velocity.y = GameConfig.JUMP_VELOCITY
+	if Input.is_action_just_pressed("jump") and not input_locked and is_on_floor():
+		velocity.y = GameConfig.CLIMB_VELOCITY if _ceiling_open() else GameConfig.JUMP_VELOCITY
 
 	move_and_slide()
 
@@ -84,3 +84,12 @@ func teleport_to(pos: Vector3) -> void:
 
 func on_carried() -> void:
 	velocity = Vector3.ZERO
+
+
+func _ceiling_open() -> bool:
+	var space := get_world_3d().direct_space_state
+	var from: Vector3 = global_position + Vector3(0, 1.0, 0)
+	var to: Vector3 = from + Vector3(0, 2.4, 0)
+	var q := PhysicsRayQueryParameters3D.create(from, to)
+	q.exclude = [get_rid()]
+	return space.intersect_ray(q).is_empty()
