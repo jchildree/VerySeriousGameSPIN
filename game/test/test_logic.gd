@@ -28,6 +28,7 @@ func _ready() -> void:
 	_test_room_panel_counts()
 	_test_solved_fully_reachable()
 	_test_outer_half_and_spawn()
+	_test_world_to_coord()
 	if _failures == 0:
 		print("ALL LOGIC TESTS PASSED")
 	else:
@@ -174,3 +175,10 @@ func _test_outer_half_and_spawn() -> void:
 	var sp: Vector3 = r.spawn_point()
 	_check("spawn is near cube center", absf(sp.x) < 1.0 and absf(sp.z) < 1.0)
 	r.free()
+
+
+func _test_world_to_coord() -> void:
+	var c = _make(3)
+	var coord: Vector3 = c.world_to_coord(Vector3(2.8, 0.0, -2.8))
+	_check("world_to_coord maps to (1,0,-1)", coord.is_equal_approx(Vector3(1, 0, -1)))
+	c.free()

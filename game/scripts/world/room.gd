@@ -43,10 +43,7 @@ func spawn_point() -> Vector3:
 func try_turn(cam_pos: Vector3, cam_fwd: Vector3, cam_right: Vector3, cam_up: Vector3, action: String) -> void:
 	if _solved or _cube == null or _cube.is_busy() or GameState.is_rotating:
 		return
-	var hit: Dictionary = _cube.pick(cam_pos, cam_fwd)
-	if hit.is_empty():
-		return
-	var coord: Vector3 = hit["coord"]
+	var coord: Vector3 = _cube.world_to_coord(cam_pos)
 	var axis: Vector3
 	var sign: float
 	match action:
@@ -64,7 +61,8 @@ func try_turn(cam_pos: Vector3, cam_fwd: Vector3, cam_right: Vector3, cam_up: Ve
 			sign = 1.0
 		_:
 			return
-	await _cube.turn(axis, coord.dot(axis), sign)
+	var clamped: float = clampf(coord.dot(axis), -_cube.lm, _cube.lm)
+	await _cube.turn(axis, clamped, sign)
 
 
 func _on_cube_moved() -> void:

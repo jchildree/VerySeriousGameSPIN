@@ -79,43 +79,9 @@ func is_solved() -> bool:
 	return true
 
 
-## Convert a world-space ray to the (face, cubie-coord) it points at, or {} if
-## it leaves the cube. Used by the crosshair to pick a slice.
-func pick(world_from: Vector3, world_dir: Vector3) -> Dictionary:
-	var from: Vector3 = to_local(world_from)
-	var dir: Vector3 = (to_local(world_from + world_dir) - from).normalized()
-	var h: float = interior_half()
-	var axes := [Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1)]
-	var best_t: float = INF
-	var best: Dictionary = {}
-	for a in axes:
-		for s in [1.0, -1.0]:
-			var denom: float = dir.dot(a)
-			if absf(denom) < 1e-5:
-				continue
-			var t: float = (s * h - from.dot(a)) / denom
-			if t <= 0.0 or t >= best_t:
-				continue
-			var p: Vector3 = from + dir * t
-			var ok := true
-			for b in axes:
-				if b == a:
-					continue
-				if absf(p.dot(b)) > h + 0.01:
-					ok = false
-					break
-			if not ok:
-				continue
-			best_t = t
-			var face := Vector3i(int(a.x * s), int(a.y * s), int(a.z * s))
-			var coord := Vector3.ZERO
-			for b in axes:
-				if b == a:
-					coord += a * (s * lm)
-				else:
-					coord += b * clampf(roundf(p.dot(b) / CELL), -lm, lm)
-			best = {"face": face, "coord": coord}
-	return best
+func world_to_coord(world_pos: Vector3) -> Vector3:
+	var local: Vector3 = to_local(world_pos)
+	return _snap_coord(local / CELL)
 
 
 func scramble(move_count: int, seed_value: int = -1) -> void:
