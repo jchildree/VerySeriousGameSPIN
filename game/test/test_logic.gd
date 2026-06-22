@@ -6,6 +6,7 @@ extends Node
 
 const RubikScript = preload("res://scripts/world/rubik_cube.gd")
 const RoomScript = preload("res://scripts/world/room.gd")
+const CellGrid = preload("res://scripts/world/cell_grid.gd")
 
 const X := Vector3(1, 0, 0)
 const Y := Vector3(0, 1, 0)
@@ -21,6 +22,9 @@ func _ready() -> void:
 	_test_sequence_then_reverse()
 	_test_even_cube_inner_slice()
 	_test_room_builds_and_opens()
+	_test_cell_grid_roundtrip()
+	_test_cell_grid_bounds_and_boundary()
+	_test_cell_grid_slice_membership()
 	if _failures == 0:
 		print("ALL LOGIC TESTS PASSED")
 	else:
@@ -95,3 +99,27 @@ func _test_room_builds_and_opens() -> void:
 	r._open_exit()
 	_check("room exit opens without error", r._exit_open)
 	r.free()
+
+
+func _test_cell_grid_roundtrip() -> void:
+	var n := 3
+	var lm := 1.0
+	for idx in [Vector3i(0, 0, 0), Vector3i(1, 1, 1), Vector3i(2, 0, 2)]:
+		var coord: Vector3 = CellGrid.cell_to_coord(idx, lm)
+		var back: Vector3i = CellGrid.coord_to_cell(coord, lm)
+		_check("cell %s round-trips" % str(idx), back == idx)
+
+
+func _test_cell_grid_bounds_and_boundary() -> void:
+	var n := 3
+	var lm := 1.0
+	_check("neighbor inside is valid", CellGrid.neighbor(Vector3i(1, 1, 1), Vector3i(1, 0, 0), n) == Vector3i(2, 1, 1))
+	_check("neighbor past edge is invalid", CellGrid.neighbor(Vector3i(2, 1, 1), Vector3i(1, 0, 0), n) == CellGrid.NONE)
+	_check("center coord +X is interior (has door)", not CellGrid.is_boundary_coord(Vector3(0, 0, 0), Vector3(1, 0, 0), lm))
+	_check("+X face of +X cell is boundary (solid)", CellGrid.is_boundary_coord(Vector3(1, 0, 0), Vector3(1, 0, 0), lm))
+
+
+func _test_cell_grid_slice_membership() -> void:
+	var lm := 1.0
+	_check("coord on slice x=1 is in slice", CellGrid.in_slice(Vector3(1, 0, -1), Vector3(1, 0, 0), 1.0))
+	_check("coord off slice x=1 is not in slice", not CellGrid.in_slice(Vector3(0, 0, -1), Vector3(1, 0, 0), 1.0))
