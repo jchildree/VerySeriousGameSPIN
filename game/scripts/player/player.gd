@@ -80,3 +80,7 @@ func teleport_to(pos: Vector3) -> void:
 	global_position = pos
 	frozen = false
 	input_locked = false
+
+
+func on_carried() -> void:
+	velocity = Vector3.ZERO

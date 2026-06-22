@@ -105,7 +105,7 @@ func reset() -> void:
 
 ## Rotate the slice (coord component along axis == slice_value) a quarter turn.
 ## Awaitable: yields while the animation plays.
-func turn(axis: Vector3, slice_value: float, sign: float) -> void:
+func turn(axis: Vector3, slice_value: float, sign: float, rider: Node3D = null) -> void:
 	if _rotating:
 		return
 	var affected := _apply(axis, slice_value, sign)
@@ -113,7 +113,11 @@ func turn(axis: Vector3, slice_value: float, sign: float) -> void:
 		return
 	_rotating = true
 	GameState.is_rotating = true
-	await _animate(affected, axis, sign)
+	var carry := false
+	if rider != null:
+		var rc: Vector3 = world_to_coord(rider.global_position)
+		carry = CellGrid.in_slice(rc, axis, slice_value)
+	await _animate(affected, axis, sign, rider if carry else null)
 	_rotating = false
 	GameState.is_rotating = false
 	moved.emit()
@@ -131,9 +135,19 @@ func _apply(axis: Vector3, slice_value: float, sign: float) -> Array:
 	return affected
 
 
-func _animate(affected: Array, axis: Vector3, sign: float) -> void:
+func rotated_coord(coord: Vector3, axis: Vector3, slice_value: float, sign: float) -> Vector3:
+	if not CellGrid.in_slice(coord, axis, slice_value):
+		return coord
+	return _snap_coord(Basis(axis.normalized(), sign * PI * 0.5) * coord)
+
+
+func _animate(affected: Array, axis: Vector3, sign: float, rider: Node3D = null) -> void:
 	var pivot := Node3D.new()
 	add_child(pivot)
+	var rider_coord := Vector3.ZERO
+	if rider != null:
+		rider_coord = world_to_coord(rider.global_position)
+		rider.reparent(pivot, true)
 	for cubie in affected:
 		(cubie.node as Node3D).reparent(pivot, true)
 	var dur: float = 0.05 if GameConfig.comfort_mode else GameConfig.SPIN_DURATION
@@ -147,6 +161,12 @@ func _animate(affected: Array, axis: Vector3, sign: float) -> void:
 	for cubie in affected:
 		(cubie.node as Node3D).reparent(self, true)
 		cubie.node.transform = Transform3D(_snap_basis(cubie.orient), cubie.coord * CELL)
+	if rider != null:
+		rider.reparent(get_tree().current_scene, true)
+		var landed := rotated_coord(rider_coord, axis, rider_coord.dot(axis), sign)
+		rider.global_position = to_global(landed * CELL) + Vector3(0, -CELL * 0.5 + 1.0, 0)
+		if rider.has_method("on_carried"):
+			rider.on_carried()
 	pivot.queue_free()
 
 
