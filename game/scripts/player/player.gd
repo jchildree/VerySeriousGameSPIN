@@ -82,14 +82,6 @@ func teleport_to(pos: Vector3) -> void:
 	input_locked = false
 
 
-func on_carried() -> void:
-	velocity = Vector3.ZERO
-	var fwd := -global_transform.basis.z
-	fwd.y = 0.0
-	if fwd.length() > 0.001:
-		look_at(global_position + fwd.normalized(), Vector3.UP)
-
-
 func _ceiling_open() -> bool:
 	var space := get_world_3d().direct_space_state
 	var from: Vector3 = global_position + Vector3(0, 1.0, 0)

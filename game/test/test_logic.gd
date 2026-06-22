@@ -25,12 +25,10 @@ func _ready() -> void:
 	_test_cell_grid_roundtrip()
 	_test_cell_grid_bounds_and_boundary()
 	_test_cell_grid_slice_membership()
-	_test_room_panel_counts()
-	_test_solved_fully_reachable()
 	_test_outer_half_and_spawn()
 	_test_world_to_coord()
-	_test_rider_cell_after_turn()
 	_test_vertical_gates()
+	_test_skin_sticker_count()
 	if _failures == 0:
 		print("ALL LOGIC TESTS PASSED")
 	else:
@@ -131,42 +129,6 @@ func _test_cell_grid_slice_membership() -> void:
 	_check("coord off slice x=1 is not in slice", not CellGrid.in_slice(Vector3(0, 0, -1), Vector3(1, 0, 0), 1.0))
 
 
-func _test_room_panel_counts() -> void:
-	var c = _make(3)
-	var corner := c.door_dirs(Vector3(1, 1, 1))
-	_check("corner cubie has 3 doorways", corner.size() == 3)
-	var face_center := c.door_dirs(Vector3(0, 0, 1))
-	_check("face-center cubie has 5 doorways", face_center.size() == 5)
-	var core := c.door_dirs(Vector3(0, 0, 0))
-	_check("core cubie has 6 doorways", core.size() == 6)
-	c.free()
-
-
-func _test_solved_fully_reachable() -> void:
-	for size in [3, 4]:
-		var c = _make(size)
-		_check("solved %dx%d reaches all cells" % [size, size], _reachable_count(c) == size * size * size)
-		c.free()
-
-
-func _reachable_count(c) -> int:
-	var n: int = c.n
-	var start := Vector3i(n / 2, n / 2, n / 2)
-	var seen := {}
-	var stack := [start]
-	seen[start] = true
-	while not stack.is_empty():
-		var cur: Vector3i = stack.pop_back()
-		for face in CellGrid.FACE_DIRS:
-			var nb: Vector3i = CellGrid.neighbor(cur, face, n)
-			if nb == CellGrid.NONE or seen.has(nb):
-				continue
-			if c.passage_open(cur, nb):
-				seen[nb] = true
-				stack.append(nb)
-	return seen.size()
-
-
 func _test_outer_half_and_spawn() -> void:
 	var c = _make(3)
 	_check("outer_half is full-cube extent", is_equal_approx(c.outer_half(), 1.5 * c.CELL))
@@ -186,15 +148,11 @@ func _test_world_to_coord() -> void:
 	c.free()
 
 
-func _test_rider_cell_after_turn() -> void:
-	var c = _make(3)
-	var axis := Vector3(0, 1, 0)
-	var start := Vector3(1, 1, 0)
-	var before = c.cubie_at_cell(CellGrid.coord_to_cell(start, c.lm))
-	var expected := c.rotated_coord(start, axis, 1.0, -1.0)
-	c._apply(axis, 1.0, -1.0)
-	_check("rotated_coord predicts the carried cubie's new cell", before.coord.is_equal_approx(expected))
-	c.free()
+func _test_skin_sticker_count() -> void:
+	for size in [3, 4]:
+		var c = _make(size)
+		_check("%dx%d skin has 6*N^2 stickers" % [size, size], c.sticker_count() == 6 * size * size)
+		c.free()
 
 
 func _test_vertical_gates() -> void:

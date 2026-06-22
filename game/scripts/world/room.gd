@@ -62,12 +62,7 @@ func try_turn(cam_pos: Vector3, cam_fwd: Vector3, cam_right: Vector3, cam_up: Ve
 		_:
 			return
 	var clamped: float = clampf(coord.dot(axis), -_cube.lm, _cube.lm)
-	var player = get_tree().get_first_node_in_group("player")
-	if player:
-		player.frozen = true
-	await _cube.turn(axis, clamped, sign, player)
-	if player:
-		player.frozen = false
+	_cube.turn(axis, clamped, sign)
 
 
 func _on_cube_moved() -> void:
