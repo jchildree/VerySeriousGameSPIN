@@ -2,11 +2,15 @@ extends CharacterBody3D
 ## First-person controller. Gravity is fixed world-down; the player never
 ## tumbles -- the room rotates around them. Frozen while a rotation plays.
 
+const CellGrid = preload("res://scripts/world/cell_grid.gd")
+const RubikCube = preload("res://scripts/world/rubik_cube.gd")
+
 @onready var camera_holder: Node3D = $CameraHolder
 @onready var camera: Camera3D = $CameraHolder/Camera3D
 
 var input_locked: bool = false
 var frozen: bool = false
+var _moving_vertically: bool = false
 var _pitch: float = 0.0
 var _mouse_captured: bool = false
 
@@ -61,8 +65,11 @@ func _physics_process(delta: float) -> void:
 	v_planar = v_planar.move_toward(target, rate * delta)
 	velocity = Vector3(v_planar.x, v_y, v_planar.z)
 
-	if Input.is_action_just_pressed("jump") and is_on_floor() and not input_locked:
-		velocity.y = GameConfig.JUMP_VELOCITY
+	if not input_locked and not _moving_vertically:
+		if Input.is_action_just_pressed("jump"):
+			_try_vertical(1)
+		elif Input.is_action_just_pressed("descend"):
+			_try_vertical(-1)
 
 	move_and_slide()
 
@@ -80,3 +87,31 @@ func teleport_to(pos: Vector3) -> void:
 	global_position = pos
 	frozen = false
 	input_locked = false
+
+
+func _try_vertical(dir: int) -> void:
+	var room = get_tree().get_first_node_in_group("room")
+	if room == null:
+		return
+	var cell: Vector3i = room.current_cell(global_position)
+	var n: int = room.size
+	if dir > 0 and not CellGrid.can_ascend(cell, n):
+		return
+	if dir < 0 and not CellGrid.can_descend(cell):
+		return
+	_do_vertical_move(dir)
+
+
+func _do_vertical_move(dir: int) -> void:
+	_moving_vertically = true
+	frozen = true
+	var saved_mask := collision_mask
+	collision_mask = 0
+	var target: float = global_position.y + dir * RubikCube.CELL
+	var tw := create_tween()
+	tw.tween_property(self, "global_position:y", target, GameConfig.VERTICAL_MOVE_TIME)
+	await tw.finished
+	collision_mask = saved_mask
+	velocity = Vector3.ZERO
+	frozen = false
+	_moving_vertically = false

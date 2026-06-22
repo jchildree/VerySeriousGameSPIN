@@ -1,18 +1,18 @@
 extends Node3D
 class_name RubikCube
-## Inside-out Rubik's cube: logical state + visual cubies in one node.
-## Coords are in lattice units (cubie centers at integer/half-integer steps,
-## centered on origin). World position = coord * CELL. Orientation is an integer
-## rotation Basis. A turn rotates every cubie whose coord component along the turn
-## axis matches the picked slice. Solve detection and rendering both derive from
-## the same (coord, orient), so they can never disagree.
+## Inside-out Rubik puzzle: logical state + a no-collision colored skin.
+## Cubie state is (coord, orient, stickers); coord is centered lattice units,
+## world center = coord * CELL. A turn permutes the logical state and re-renders
+## the sticker skin. The puzzle never owns collision and never moves the player;
+## the walkable structure lives in room_grid.gd.
+
+const CellGrid = preload("res://scripts/world/cell_grid.gd")
 
 signal moved()
 
 const CELL: float = 2.8
-const BODY_SHRINK: float = 0.96
-const STICKER_THICK: float = 0.06
-const STICKER_SCALE: float = 0.82
+const STICKER_INSET: float = 0.06
+const STICKER_SCALE: float = 0.9
 
 const FACE_DIRS: Array = [
 	Vector3i(1, 0, 0), Vector3i(-1, 0, 0),
@@ -32,7 +32,7 @@ const WALL_COLORS: Dictionary = {
 var n: int = 3
 var lm: float = 1.0
 var _cubies: Array = []
-var _rotating: bool = false
+var _skin: Node3D
 
 
 func build(size: int) -> void:
@@ -45,17 +45,14 @@ func build(size: int) -> void:
 		for j in n:
 			for k in n:
 				var coord := Vector3(i, j, k) - Vector3(lm, lm, lm)
-				if not _is_surface(coord):
-					continue
 				_cubies.append(_make_cubie(coord))
+	_skin = Node3D.new()
+	add_child(_skin)
+	_sync_skin()
 
 
-func interior_half() -> float:
-	return (lm - 0.5) * CELL
-
-
-func is_busy() -> bool:
-	return _rotating
+func outer_half() -> float:
+	return (lm + 0.5) * CELL
 
 
 func is_solved() -> bool:
@@ -64,7 +61,7 @@ func is_solved() -> bool:
 		for cubie in _cubies:
 			if not is_equal_approx(cubie.coord.dot(Vector3(face)), lm):
 				continue
-			var local: Vector3i = _axis_key((cubie.orient.inverse() * Vector3(face)))
+			var local: Vector3i = _axis_key(cubie.orient.inverse() * Vector3(face))
 			var col = cubie.stickers.get(local, null)
 			if col == null:
 				return false
@@ -75,43 +72,25 @@ func is_solved() -> bool:
 	return true
 
 
-## Convert a world-space ray to the (face, cubie-coord) it points at, or {} if
-## it leaves the cube. Used by the crosshair to pick a slice.
-func pick(world_from: Vector3, world_dir: Vector3) -> Dictionary:
-	var from: Vector3 = to_local(world_from)
-	var dir: Vector3 = (to_local(world_from + world_dir) - from).normalized()
-	var h: float = interior_half()
-	var axes := [Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1)]
-	var best_t: float = INF
-	var best: Dictionary = {}
-	for a in axes:
-		for s in [1.0, -1.0]:
-			var denom: float = dir.dot(a)
-			if absf(denom) < 1e-5:
-				continue
-			var t: float = (s * h - from.dot(a)) / denom
-			if t <= 0.0 or t >= best_t:
-				continue
-			var p: Vector3 = from + dir * t
-			var ok := true
-			for b in axes:
-				if b == a:
-					continue
-				if absf(p.dot(b)) > h + 0.01:
-					ok = false
-					break
-			if not ok:
-				continue
-			best_t = t
-			var face := Vector3i(int(a.x * s), int(a.y * s), int(a.z * s))
-			var coord := Vector3.ZERO
-			for b in axes:
-				if b == a:
-					coord += a * (s * lm)
-				else:
-					coord += b * clampf(roundf(p.dot(b) / CELL), -lm, lm)
-			best = {"face": face, "coord": coord}
-	return best
+func sticker_count() -> int:
+	if _skin == null:
+		return 0
+	return _skin.get_child_count()
+
+
+func hide_boundary_skin(world_face: Vector3i) -> void:
+	if _skin == null:
+		return
+	var fv := Vector3(world_face)
+	var threshold: float = lm * CELL - 0.01
+	for tile in _skin.get_children():
+		if (tile as Node3D).position.dot(fv) > threshold:
+			(tile as Node3D).visible = false
+
+
+func world_to_coord(world_pos: Vector3) -> Vector3:
+	var local: Vector3 = to_local(world_pos)
+	return _snap_coord(local / CELL)
 
 
 func scramble(move_count: int, seed_value: int = -1) -> void:
@@ -126,26 +105,18 @@ func scramble(move_count: int, seed_value: int = -1) -> void:
 		var slice: float = rng.randi_range(0, n - 1) - lm
 		var sign: float = 1.0 if rng.randf() < 0.5 else -1.0
 		_apply(axis, slice, sign)
-	_sync_all()
+	_sync_skin()
 
 
 func reset() -> void:
 	build(n)
 
 
-## Rotate the slice (coord component along axis == slice_value) a quarter turn.
-## Awaitable: yields while the animation plays.
 func turn(axis: Vector3, slice_value: float, sign: float) -> void:
-	if _rotating:
-		return
 	var affected := _apply(axis, slice_value, sign)
 	if affected.is_empty():
 		return
-	_rotating = true
-	GameState.is_rotating = true
-	await _animate(affected, axis, sign)
-	_rotating = false
-	GameState.is_rotating = false
+	_sync_skin()
 	moved.emit()
 
 
@@ -161,82 +132,43 @@ func _apply(axis: Vector3, slice_value: float, sign: float) -> Array:
 	return affected
 
 
-func _animate(affected: Array, axis: Vector3, sign: float) -> void:
-	var pivot := Node3D.new()
-	add_child(pivot)
-	for cubie in affected:
-		(cubie.node as Node3D).reparent(pivot, true)
-	var dur: float = 0.05 if GameConfig.comfort_mode else GameConfig.SPIN_DURATION
-	var t: float = 0.0
-	while t < dur:
-		t += get_process_delta_time()
-		var a: float = clampf(t / dur, 0.0, 1.0)
-		a = a * a * (3.0 - 2.0 * a)
-		pivot.basis = Basis(axis.normalized(), sign * PI * 0.5 * a)
-		await get_tree().process_frame
-	for cubie in affected:
-		(cubie.node as Node3D).reparent(self, true)
-		cubie.node.transform = Transform3D(_snap_basis(cubie.orient), cubie.coord * CELL)
-	pivot.queue_free()
-
-
-func _sync_all() -> void:
-	for cubie in _cubies:
-		cubie.node.transform = Transform3D(_snap_basis(cubie.orient), cubie.coord * CELL)
-
-
-func _is_surface(coord: Vector3) -> bool:
-	return is_equal_approx(absf(coord.x), lm) \
-		or is_equal_approx(absf(coord.y), lm) \
-		or is_equal_approx(absf(coord.z), lm)
-
-
 func _make_cubie(coord: Vector3) -> Dictionary:
-	var node := Node3D.new()
-	node.transform = Transform3D(Basis(), coord * CELL)
-	add_child(node)
-
-	var body := MeshInstance3D.new()
-	var bmesh := BoxMesh.new()
-	bmesh.size = Vector3.ONE * CELL * BODY_SHRINK
-	var bmat := StandardMaterial3D.new()
-	bmat.albedo_color = Color(0.05, 0.05, 0.06)
-	bmesh.material = bmat
-	body.mesh = bmesh
-	node.add_child(body)
-
 	var stickers: Dictionary = {}
 	for face in FACE_DIRS:
-		if not is_equal_approx(coord.dot(Vector3(face)), lm):
-			continue
-		var col: Color = WALL_COLORS[face]
-		stickers[face] = col
-		node.add_child(_make_sticker(face, col))
-
-	return {"node": node, "coord": coord, "orient": Basis(), "stickers": stickers}
+		if CellGrid.is_boundary_coord(coord, Vector3(face), lm):
+			stickers[face] = WALL_COLORS[face]
+	return {"coord": coord, "orient": Basis(), "stickers": stickers}
 
 
-## Sticker for wall direction face: a thin colored tile on the cubie's inward
-## (-face) side so the player at the center sees it.
-func _make_sticker(face: Vector3i, col: Color) -> MeshInstance3D:
-	var fv := Vector3(face)
-	var mesh := BoxMesh.new()
+func _sync_skin() -> void:
+	for t in _skin.get_children():
+		t.queue_free()
+	for cubie in _cubies:
+		for original_face in cubie.stickers:
+			var world_face: Vector3i = _axis_key(cubie.orient * Vector3(original_face))
+			if CellGrid.is_boundary_coord(cubie.coord, Vector3(world_face), lm):
+				_add_sticker(cubie.coord, world_face, cubie.stickers[original_face])
+
+
+func _add_sticker(coord: Vector3, world_face: Vector3i, col: Color) -> void:
+	var fv := Vector3(world_face)
 	var s: float = CELL * STICKER_SCALE
+	var mesh := BoxMesh.new()
 	mesh.size = Vector3(
-		STICKER_THICK if face.x != 0 else s,
-		STICKER_THICK if face.y != 0 else s,
-		STICKER_THICK if face.z != 0 else s)
+		STICKER_INSET if world_face.x != 0 else s,
+		STICKER_INSET if world_face.y != 0 else s,
+		STICKER_INSET if world_face.z != 0 else s)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = col
 	mat.emission_enabled = true
 	mat.emission = col
-	mat.emission_energy_multiplier = 0.25
+	mat.emission_energy_multiplier = 0.3
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mesh.material = mat
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
-	mi.position = -fv * (CELL * 0.5)
-	return mi
+	mi.position = coord * CELL + fv * (CELL * 0.5 - STICKER_INSET)
+	_skin.add_child(mi)
 
 
 func _snap_coord(v: Vector3) -> Vector3:

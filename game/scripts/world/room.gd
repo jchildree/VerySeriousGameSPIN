@@ -1,19 +1,17 @@
 extends Node3D
 class_name Room
-## One level: a static collision shell the player walks inside, a visual Rubik
-## cube whose inner walls surround the player, and an exit on +Z that opens when
-## the cube is solved. Solve it, the front face opens, walk through to advance.
+## One level: a fixed walkable grid (collision) + the Rubik colour skin. Solve
+## the cube to open the +Z exit, then walk out to advance. The grid never moves.
 
 signal exit_attempted()
 
 const RubikScript = preload("res://scripts/world/rubik_cube.gd")
-const WALL_THICK: float = 0.4
+const RoomGridScript = preload("res://scripts/world/room_grid.gd")
 const EXIT_DIR := Vector3(0, 0, 1)
 
 var size: int = 3
 var _cube
-var _shell: StaticBody3D
-var _front_shape: CollisionShape3D
+var _grid
 var _solved: bool = false
 var _exit_open: bool = false
 
@@ -24,6 +22,10 @@ func build(n: int, scramble_seed: int) -> void:
 	_solved = false
 	_exit_open = false
 
+	_grid = RoomGridScript.new()
+	add_child(_grid)
+	_grid.build(n)
+
 	_cube = RubikScript.new()
 	add_child(_cube)
 	_cube.build(n)
@@ -33,20 +35,28 @@ func build(n: int, scramble_seed: int) -> void:
 		_cube.scramble(moves, scramble_seed + 1)
 	_cube.moved.connect(_on_cube_moved)
 
-	_build_shell(_cube.interior_half())
+
+func has_grid() -> bool:
+	return _grid != null
 
 
 func spawn_point() -> Vector3:
-	return Vector3(0, -_cube.interior_half() + 1.0, 0)
+	var h: float = _grid.interior_half()
+	var floor_y: float = -h + (size / 2) * _cube.CELL + RoomGridScript.SLAB_THICK * 0.5
+	return Vector3(0, floor_y + 1.0, 0)
+
+
+func current_cell(world_pos: Vector3) -> Vector3i:
+	return Vector3i(
+		clampi(int(round(world_pos.x / _cube.CELL + _cube.lm)), 0, size - 1),
+		clampi(int(round(world_pos.y / _cube.CELL + _cube.lm)), 0, size - 1),
+		clampi(int(round(world_pos.z / _cube.CELL + _cube.lm)), 0, size - 1))
 
 
 func try_turn(cam_pos: Vector3, cam_fwd: Vector3, cam_right: Vector3, cam_up: Vector3, action: String) -> void:
-	if _solved or _cube == null or _cube.is_busy() or GameState.is_rotating:
+	if _solved or _cube == null or GameState.is_rotating:
 		return
-	var hit: Dictionary = _cube.pick(cam_pos, cam_fwd)
-	if hit.is_empty():
-		return
-	var coord: Vector3 = hit["coord"]
+	var coord: Vector3 = _cube.world_to_coord(cam_pos)
 	var axis: Vector3
 	var sign: float
 	match action:
@@ -64,7 +74,8 @@ func try_turn(cam_pos: Vector3, cam_fwd: Vector3, cam_right: Vector3, cam_up: Ve
 			sign = 1.0
 		_:
 			return
-	await _cube.turn(axis, coord.dot(axis), sign)
+	var clamped: float = clampf(coord.dot(axis), -_cube.lm, _cube.lm)
+	_cube.turn(axis, clamped, sign)
 
 
 func _on_cube_moved() -> void:
@@ -86,16 +97,14 @@ func _open_exit() -> void:
 	if _exit_open:
 		return
 	_exit_open = true
-	var h: float = _cube.interior_half()
-
-	if _front_shape:
-		_front_shape.disabled = true
-	_hide_front_cubies(h)
+	var h: float = _grid.interior_half()
+	_grid.open_exit()
+	_cube.hide_boundary_skin(Vector3i(0, 0, 1))
 
 	var frame := MeshInstance3D.new()
 	var fmesh := TorusMesh.new()
-	fmesh.inner_radius = h * 0.55
-	fmesh.outer_radius = h * 0.7
+	fmesh.inner_radius = h * 0.5
+	fmesh.outer_radius = h * 0.65
 	var fmat := StandardMaterial3D.new()
 	fmat.albedo_color = Color(0.2, 1.0, 0.4)
 	fmat.emission_enabled = true
@@ -108,10 +117,10 @@ func _open_exit() -> void:
 	add_child(frame)
 
 	var area := Area3D.new()
-	area.position = EXIT_DIR * (h + 0.3)
+	area.position = EXIT_DIR * (h + 0.6)
 	var cshape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(2.0, 2.0, 1.2)
+	box.size = Vector3(2 * h, 2 * h, 1.2)
 	cshape.shape = box
 	area.add_child(cshape)
 	add_child(area)
@@ -121,33 +130,6 @@ func _open_exit() -> void:
 func _on_exit_entered(body: Node3D) -> void:
 	if _exit_open and body.is_in_group("player"):
 		exit_attempted.emit()
-
-
-func _hide_front_cubies(h: float) -> void:
-	for c in _cube.get_children():
-		if c is Node3D and (c as Node3D).position.z > h:
-			(c as Node3D).visible = false
-
-
-func _build_shell(h: float) -> void:
-	_shell = StaticBody3D.new()
-	add_child(_shell)
-	_add_wall(Vector3(0, -h - WALL_THICK * 0.5, 0), Vector3(2 * h, WALL_THICK, 2 * h))
-	_add_wall(Vector3(0, h + WALL_THICK * 0.5, 0), Vector3(2 * h, WALL_THICK, 2 * h))
-	_add_wall(Vector3(-h - WALL_THICK * 0.5, 0, 0), Vector3(WALL_THICK, 2 * h, 2 * h))
-	_add_wall(Vector3(h + WALL_THICK * 0.5, 0, 0), Vector3(WALL_THICK, 2 * h, 2 * h))
-	_add_wall(Vector3(0, 0, -h - WALL_THICK * 0.5), Vector3(2 * h, 2 * h, WALL_THICK))
-	_front_shape = _add_wall(Vector3(0, 0, h + WALL_THICK * 0.5), Vector3(2 * h, 2 * h, WALL_THICK))
-
-
-func _add_wall(pos: Vector3, dim: Vector3) -> CollisionShape3D:
-	var cshape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = dim
-	cshape.shape = box
-	cshape.position = pos
-	_shell.add_child(cshape)
-	return cshape
 
 
 func _snap_axis(v: Vector3) -> Vector3:
