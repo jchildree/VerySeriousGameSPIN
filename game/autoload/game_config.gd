@@ -19,6 +19,10 @@ const CHECKPOINT_PATH: String = "user://checkpoint.cfg"
 const FIRST_SIZE: int = 3
 const LAST_SIZE: int = 6
 const SCRAMBLE_MOVES_PER_N: int = 8
+const DOOR_WIDTH: float = 1.8
+const DOOR_HEIGHT: float = 2.1
+const PANEL_THICK: float = 0.12
+const CLIMB_VELOCITY: float = 10.0
 
 var comfort_mode: bool = false
 var clue_hidden: bool = false
