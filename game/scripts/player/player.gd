@@ -84,6 +84,10 @@ func teleport_to(pos: Vector3) -> void:
 
 func on_carried() -> void:
 	velocity = Vector3.ZERO
+	var fwd := -global_transform.basis.z
+	fwd.y = 0.0
+	if fwd.length() > 0.001:
+		look_at(global_position + fwd.normalized(), Vector3.UP)
 
 
 func _ceiling_open() -> bool:

@@ -12,9 +12,6 @@ const CellGrid = preload("res://scripts/world/cell_grid.gd")
 signal moved()
 
 const CELL: float = 2.8
-const BODY_SHRINK: float = 0.96
-const STICKER_THICK: float = 0.06
-const STICKER_SCALE: float = 0.82
 
 const FACE_DIRS: Array = [
 	Vector3i(1, 0, 0), Vector3i(-1, 0, 0),
@@ -48,10 +45,6 @@ func build(size: int) -> void:
 			for k in n:
 				var coord := Vector3(i, j, k) - Vector3(lm, lm, lm)
 				_cubies.append(_make_cubie(coord))
-
-
-func interior_half() -> float:
-	return (lm - 0.5) * CELL
 
 
 func outer_half() -> float:
@@ -173,12 +166,6 @@ func _animate(affected: Array, axis: Vector3, sign: float, rider: Node3D = null)
 func _sync_all() -> void:
 	for cubie in _cubies:
 		cubie.node.transform = Transform3D(_snap_basis(cubie.orient), cubie.coord * CELL)
-
-
-func _is_surface(coord: Vector3) -> bool:
-	return is_equal_approx(absf(coord.x), lm) \
-		or is_equal_approx(absf(coord.y), lm) \
-		or is_equal_approx(absf(coord.z), lm)
 
 
 func door_dirs(coord: Vector3) -> Array:
